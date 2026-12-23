@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { afterAll, describe, expect, it } from '@jest/globals';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -75,6 +76,7 @@ describe('loadConfig', () => {
       config: {
         watchDir: watch,
         outputDir: output,
+        localEngine: { kind: 'onnx' },
         hfToken: 'hf_x',
         openRouterToken: '',
         hfPolishModels: [],
@@ -82,6 +84,38 @@ describe('loadConfig', () => {
         ffmpegPath: null,
         instancePort: 47631,
       },
+    });
+  });
+
+  describe('local engine', () => {
+    const base = () => ({ WATCH_DIR: makeDir(), OUTPUT_DIR: makeDir(), LOCAL_ENGINE: 'faster-whisper' });
+
+    it('rejects typos instead of falling back to hosted transcription', () => {
+      const result = loadConfig({ ...base(), LOCAL_ENGINE: 'unknown', HF_TOKEN: 'unused' });
+      expect(!result.ok && result.errors[0]).toContain('LOCAL_ENGINE');
+    });
+
+    it('requires an executable and a complete local model before watching', () => {
+      const result = loadConfig({ ...base(), FASTER_WHISPER_PYTHON: 'python', FASTER_WHISPER_MODEL_DIR: makeDir() });
+      expect(!result.ok && result.errors).toEqual([
+        expect.stringContaining('FASTER_WHISPER_PYTHON'),
+        expect.stringContaining('FASTER_WHISPER_MODEL_DIR'),
+      ]);
+    });
+
+    it('disables hosted transcription and both polish providers in GPU mode', () => {
+      const modelDir = makeDir();
+      for (const file of ['model.bin', 'config.json', 'preprocessor_config.json', 'tokenizer.json', 'vocabulary.json']) {
+        fs.writeFileSync(path.join(modelDir, file), 'test');
+      }
+      const result = loadConfig({
+        ...base(), FASTER_WHISPER_PYTHON: process.execPath, FASTER_WHISPER_MODEL_DIR: modelDir,
+        HF_TOKEN: 'unused', OPENROUTER_TOKEN: 'unused', HF_POLISH_MODELS: 'ignored',
+      });
+      expect(result.ok && result.config).toMatchObject({
+        localEngine: { kind: 'faster-whisper', python: process.execPath, modelDir },
+        hfToken: '', openRouterToken: '', hfPolishModels: [], openRouterPolishModels: [],
+      });
     });
   });
 

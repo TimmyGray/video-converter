@@ -53,3 +53,4 @@ _bmad
 .github
 # local transcription test stand (not committed)
 /scratch-*.mjs
+/.local-whisper/
