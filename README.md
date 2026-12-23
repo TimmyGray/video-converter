@@ -64,7 +64,7 @@ npm run watch:transcribe
 - Only one copy can run at a time. A second start prints the PID, start time and folders of the running one and exits with code 1. The lock is a loopback port (`INSTANCE_PORT`, default 47631) that the system releases when the process dies, so a crash never leaves it stuck. Set `INSTANCE_PORT` if another program uses that port.
 - Hotkeys: `space` pause/resume the file being processed, `c` cancel it, `p` pause watching (the running file finishes), `s` start watching, `q` or Ctrl+C quit.
 - Pausing a file freezes ffmpeg and the on-device engine at once (Linux and macOS; on Windows only the network steps pause) and holds the next hosted or cleanup request; a request already in flight finishes first. Time spent paused is not counted in the elapsed clock.
-- In `onnx` mode, `HF_POLISH_MODELS` and `OPENROUTER_POLISH_MODELS` in `.env` replace the models used for the AI cleanup (comma separated, tried in order, `org/model[:provider]`). Leave them empty for the built-in lists. The dashboard’s Engine line shows the active providers and model lists.
+- In `onnx` mode, `HF_POLISH_MODELS` and `OPENROUTER_POLISH_MODELS` in `.env` replace the models used for the AI cleanup (comma separated, tried in order, `org/model[:provider]`). Leave them empty for the built-in lists. For each enabled cleanup provider, the Engine line lists the configured models or says `default models` when no override is set.
 
 ### Local Faster Whisper Large V3 on NVIDIA
 
