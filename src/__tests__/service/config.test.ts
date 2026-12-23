@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { afterAll, describe, expect, it } from '@jest/globals';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -67,7 +68,7 @@ describe('loadConfig', () => {
       WATCH_DIR: `${watch}${path.sep}`,
       OUTPUT_DIR: output,
       HF_TOKEN: ' hf_x ',
-      OPENROUTER_TOKEN: '',
+      OPENROUTER_TOKEN: ' or_token ',
       FFMPEG_PATH: '',
     });
     expect(result).toEqual({
@@ -75,13 +76,85 @@ describe('loadConfig', () => {
       config: {
         watchDir: watch,
         outputDir: output,
+        localEngine: { kind: 'onnx' },
         hfToken: 'hf_x',
-        openRouterToken: '',
+        openRouterToken: 'or_token',
         hfPolishModels: [],
         openRouterPolishModels: [],
         ffmpegPath: null,
         instancePort: 47631,
       },
+    });
+  });
+
+  describe('local engine', () => {
+    const base = () => ({ WATCH_DIR: makeDir(), OUTPUT_DIR: makeDir(), LOCAL_ENGINE: 'faster-whisper' });
+
+    it('rejects typos instead of falling back to hosted transcription', () => {
+      const result = loadConfig({ ...base(), LOCAL_ENGINE: 'unknown', HF_TOKEN: 'unused' });
+      expect(!result.ok && result.errors[0]).toContain('LOCAL_ENGINE');
+    });
+
+    it('requires an executable and a complete local model before watching', () => {
+      const result = loadConfig({ ...base(), FASTER_WHISPER_PYTHON: 'python', FASTER_WHISPER_MODEL_DIR: makeDir() });
+      expect(!result.ok && result.errors).toEqual([
+        expect.stringContaining('FASTER_WHISPER_PYTHON'),
+        expect.stringContaining('FASTER_WHISPER_MODEL_DIR'),
+      ]);
+    });
+
+    it('rejects missing and invalid engine paths', () => {
+      const modelDir = makeDir();
+      const files = ['model.bin', 'config.json', 'preprocessor_config.json', 'tokenizer.json', 'vocabulary.json'];
+      for (const file of files) fs.writeFileSync(path.join(modelDir, file), 'test');
+      const check = (python: string | undefined, model: string | undefined) => loadConfig({
+        ...base(), FASTER_WHISPER_PYTHON: python, FASTER_WHISPER_MODEL_DIR: model,
+      });
+      const missing = check(undefined, undefined);
+      expect(!missing.ok && missing.errors).toHaveLength(2);
+      const directory = check(modelDir, modelDir);
+      expect(!directory.ok && directory.errors[0]).toContain('FASTER_WHISPER_PYTHON');
+      const nonExecutable = path.join(modelDir, 'not-executable');
+      fs.writeFileSync(nonExecutable, 'test', { mode: 0o600 });
+      if (process.platform !== 'win32') {
+        const result = check(nonExecutable, modelDir);
+        expect(!result.ok && result.errors[0]).toContain('FASTER_WHISPER_PYTHON');
+      }
+      const relative = check(process.execPath, path.relative(process.cwd(), modelDir));
+      expect(!relative.ok && relative.errors[0]).toContain('FASTER_WHISPER_MODEL_DIR');
+      fs.rmSync(path.join(modelDir, 'model.bin'));
+      fs.mkdirSync(path.join(modelDir, 'model.bin'));
+      const modelFile = check(process.execPath, modelDir);
+      expect(!modelFile.ok && modelFile.errors[0]).toContain('FASTER_WHISPER_MODEL_DIR');
+    });
+
+    (process.platform === 'win32' || process.getuid?.() === 0 ? it.skip : it)('rejects an unreadable model file', () => {
+      const modelDir = makeDir();
+      for (const file of ['model.bin', 'config.json', 'preprocessor_config.json', 'tokenizer.json', 'vocabulary.json']) {
+        fs.writeFileSync(path.join(modelDir, file), 'test');
+      }
+      fs.chmodSync(path.join(modelDir, 'model.bin'), 0o000);
+      try {
+        const result = loadConfig({ ...base(), FASTER_WHISPER_PYTHON: process.execPath, FASTER_WHISPER_MODEL_DIR: modelDir });
+        expect(!result.ok && result.errors[0]).toContain('FASTER_WHISPER_MODEL_DIR');
+      } finally {
+        fs.chmodSync(path.join(modelDir, 'model.bin'), 0o600);
+      }
+    });
+
+    it('disables hosted transcription and both polish providers in GPU mode', () => {
+      const modelDir = makeDir();
+      for (const file of ['model.bin', 'config.json', 'preprocessor_config.json', 'tokenizer.json', 'vocabulary.json']) {
+        fs.writeFileSync(path.join(modelDir, file), 'test');
+      }
+      const result = loadConfig({
+        ...base(), LOCAL_ENGINE: ' faster-whisper ', FASTER_WHISPER_PYTHON: ` ${process.execPath} `, FASTER_WHISPER_MODEL_DIR: ` ${modelDir} `,
+        HF_TOKEN: 'unused', OPENROUTER_TOKEN: 'unused', HF_POLISH_MODELS: 'ignored',
+      });
+      expect(result.ok && result.config).toMatchObject({
+        localEngine: { kind: 'faster-whisper', python: process.execPath, modelDir },
+        hfToken: '', openRouterToken: '', hfPolishModels: [], openRouterPolishModels: [],
+      });
     });
   });
 

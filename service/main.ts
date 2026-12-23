@@ -36,6 +36,9 @@ function describePolish(provider: string, models: string[]): string {
 }
 
 function describeEngine(config: ServiceConfig): string {
+  if (config.localEngine.kind === 'faster-whisper') {
+    return 'Faster Whisper Large V3 (CUDA int8_float16) | offline | polish: off';
+  }
   const transcription = config.hfToken ? 'hosted Hugging Face, on-device fallback' : 'on-device only (no HF_TOKEN)';
   const polish = [
     config.hfToken && describePolish('Hugging Face', config.hfPolishModels),
@@ -83,7 +86,7 @@ async function main() {
   }
   await removeStalePartials(config.outputDir);
 
-  const session = createNodeWhisperSession();
+  const session = createNodeWhisperSession(config.localEngine);
   const sampler = createResourceSampler(config.outputDir);
   await sampler.refresh();
 
@@ -158,6 +161,7 @@ async function main() {
     process.stdin.resume();
   } else {
     console.log('No interactive terminal: hotkeys are disabled, stop the service with Ctrl+C.');
+    console.log(`Engine: ${info.engine}`);
   }
 
   let quitting = false;

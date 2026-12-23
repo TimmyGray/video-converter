@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-VideoForge is a **client-side-first** video toolkit (Next.js 16 App Router, React 19, MUI 9). All media processing runs in the browser via WebAssembly and nothing is uploaded — the **one** exception is optional Hugging Face processing, active only when the user supplies an HF token: audio slices for hosted transcription and the finished transcript text for AI polish (see below). It ships as three runtimes from one codebase: a Next.js standalone server, a static-export desktop web bundle, and a Tauri desktop app.
+VideoForge is a **client-side-first** video toolkit (Next.js 16 App Router, React 19, MUI 9). The browser UI processes media via WebAssembly and can optionally send audio or transcript text to configured providers (see below). The UI ships as a Next.js standalone server, a static-export desktop web bundle, and a Tauri desktop app. The separate folder watcher (`npm run watch:transcribe`, [service/main.ts](service/main.ts)) defaults to ONNX Whisper Small on CPU for local transcription. With `LOCAL_ENGINE=faster-whisper`, it uses a local CUDA worker and ignores both provider tokens.
 
 ## Commands
 

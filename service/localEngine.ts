@@ -1,5 +1,8 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
+import type { TranscribeRequest } from '@/workers/whisper.worker';
+import type { LocalEngine } from './config';
+import { spawnFasterWhisper } from './fasterWhisper';
 import { suspendProcess } from './processSignal';
 import { createLocalTranscriptionSession, type WorkerLike } from '@/utils/localTranscriptionSession';
 
@@ -9,7 +12,7 @@ type Listener = (event: never) => void;
  * Exposes a forked engine process through the DOM Worker surface the session supervisor uses
  * (`{ data }` message events, `{ message }` error events, `terminate`).
  */
-export function adaptEngineProcess(child: ChildProcess): WorkerLike {
+export function adaptEngineProcess(child: ChildProcess, sendPcm?: (request: TranscribeRequest) => void): WorkerLike {
   const handlers = new Map<string, Map<Listener, (...args: never[]) => void>>();
   let terminating = false;
 
@@ -17,7 +20,8 @@ export function adaptEngineProcess(child: ChildProcess): WorkerLike {
     for (const handler of handlers.get('error')?.values() ?? []) handler({ message } as never);
   };
 
-  child.on('exit', (code, signal) => {
+  // Wait for stdout to drain before treating a Python exit as a crash.
+  child.on(sendPcm ? 'close' : 'exit', (code, signal) => {
     if (!terminating) dispatchError(`Transcription engine exited unexpectedly (${signal ?? `code ${code}`}).`);
   });
 
@@ -38,7 +42,8 @@ export function adaptEngineProcess(child: ChildProcess): WorkerLike {
       child.off(type, wrapped as never);
       handlers.get(type)?.delete(listener);
     },
-    postMessage(message: unknown) {
+    postMessage(message: TranscribeRequest) {
+      if (sendPcm) return sendPcm(message);
       child.send(message as never, (err) => {
         if (err) dispatchError(`Could not reach the transcription engine: ${err.message}`);
       });
@@ -51,18 +56,19 @@ export function adaptEngineProcess(child: ChildProcess): WorkerLike {
   return adapter as unknown as WorkerLike;
 }
 
-export function createNodeWhisperSession() {
+export function createNodeWhisperSession(config: LocalEngine = { kind: 'onnx' }) {
   let engine: ChildProcess | null = null;
   let paused = false;
 
   const session = createLocalTranscriptionSession(() => {
-    const child = fork(path.join(__dirname, 'whisperNode.process.ts'), { serialization: 'advanced' });
+    const gpu = config.kind === 'faster-whisper' ? spawnFasterWhisper(config) : null;
+    const child = gpu?.child ?? fork(path.join(__dirname, 'whisperNode.process.ts'), { serialization: 'advanced' });
     engine = child;
     child.once('exit', () => {
       if (engine === child) engine = null;
     });
     if (paused) suspendProcess(child, true);
-    return adaptEngineProcess(child);
+    return adaptEngineProcess(child, gpu?.sendPcm);
   });
 
   const cancel = () => {
@@ -71,7 +77,11 @@ export function createNodeWhisperSession() {
   };
 
   return {
-    run: session.run,
+    // Keep Small warm as before, but release VRAM after every GPU job, including failures.
+    run: (...args: Parameters<typeof session.run>) => {
+      const result = session.run(...args);
+      return config.kind === 'faster-whisper' ? result.finally(cancel) : result;
+    },
     cancel,
     dispose: cancel,
     /** Freezes or thaws the engine process; the stall watchdog is suspended for the duration. */
