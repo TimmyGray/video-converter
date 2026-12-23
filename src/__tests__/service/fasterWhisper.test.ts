@@ -1,12 +1,13 @@
 /** @jest-environment node */
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { spawn } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
+import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { createNodeWhisperSession } from '../../../service/localEngine';
 import { SEGMENT_SAMPLES } from '@/utils/transcriptionSegments';
 
-jest.mock('node:child_process', () => ({ spawn: jest.fn() }));
+jest.mock('node:child_process', () => ({ spawn: jest.fn(), fork: jest.fn() }));
 
 const config = { kind: 'faster-whisper', python: '/venv/bin/python', modelDir: '/weights' } as const;
 const options = { language: 'ru', translate: false };
@@ -41,8 +42,10 @@ describe('Faster Whisper session', () => {
     expect(input.subarray(newline + 1)).toEqual(Buffer.from(audio.buffer, SEGMENT_SAMPLES * 4));
     const [executable, args, settings] = jest.mocked(spawn).mock.calls[0];
     expect(executable).toBe(config.python);
-    expect(args).toContain(config.modelDir);
-    expect(settings?.env).toMatchObject({ HF_HUB_OFFLINE: '1', OMP_NUM_THREADS: '2' });
+    expect(args).toEqual(['-I', '-u', path.join(process.cwd(), 'service/faster_whisper_worker.py'), config.modelDir, String(process.pid)]);
+    expect(settings?.stdio).toEqual(['pipe', 'pipe', 'ignore']);
+    expect(settings?.env).toMatchObject({ CUDA_DEVICE_ORDER: 'PCI_BUS_ID', HF_HUB_OFFLINE: '1',
+      HF_HUB_DISABLE_TELEMETRY: '1', OMP_NUM_THREADS: '2', OPENBLAS_NUM_THREADS: '1', TOKENIZERS_PARALLELISM: 'false' });
     expect(settings?.env).not.toHaveProperty('HF_TOKEN');
     expect(settings?.env).not.toHaveProperty('OPENROUTER_TOKEN');
     const chunks = [{ text: 'test', timestamp: [60, 60.0001] }];
@@ -77,6 +80,7 @@ describe('Faster Whisper session', () => {
     const child = prepareChild();
     const session = createNodeWhisperSession(config);
     const result = session.run(new Float32Array(16), options);
+    child.stdin.emit('error', Object.assign(new Error('broken pipe'), { code: 'EPIPE' }));
     child.stdout.write(JSON.stringify({ type: 'error', id: 1, message: 'Not enough memory' }) + '\n');
     await expect(result).rejects.toThrow('Not enough memory');
     expect(spawn).toHaveBeenCalledTimes(1);
@@ -89,8 +93,12 @@ describe('Faster Whisper session', () => {
     const session = createNodeWhisperSession(config);
     const audio = new Float32Array(4).fill(0.1);
     const first = session.run(audio, { language: null, translate: false });
-    const header = JSON.parse(bad.stdin.read().toString().split('\n')[0]);
+    const input = bad.stdin.read() as Buffer;
+    const newline = input.indexOf(10);
+    const header = JSON.parse(input.subarray(0, newline).toString());
     expect(header.probeSamples).toBe(4);
+    const pcm = Buffer.from(audio.buffer);
+    expect(input.subarray(newline + 1)).toEqual(Buffer.concat([pcm, pcm]));
     bad.stdout.write('invalid\n');
     await expect(first).rejects.toThrow('Invalid response');
     expect(bad.kill).toHaveBeenCalledWith('SIGKILL');
@@ -99,4 +107,39 @@ describe('Faster Whisper session', () => {
     await expect(second).rejects.toThrow('exited unexpectedly');
     expect(spawn).toHaveBeenCalledTimes(2);
   });
+
+  it('rejects a live pipe error and ignores one after cancellation', async () => {
+    const child = prepareChild();
+    const session = createNodeWhisperSession(config);
+    const result = session.run(new Float32Array(2), options);
+    child.stdin.emit('error', Object.assign(new Error('failed'), { code: 'EIO' }));
+    await expect(result).rejects.toThrow('Could not send PCM');
+    const next = prepareChild();
+    const pending = session.run(new Float32Array(2), options);
+    session.cancel();
+    Object.assign(next, { killed: true });
+    const messages = jest.fn();
+    next.on('message', messages);
+    next.stdin.emit('error', Object.assign(new Error('failed'), { code: 'EIO' }));
+    await expect(pending).rejects.toHaveProperty('name', 'AbortError');
+    expect(messages).not.toHaveBeenCalled();
+  });
+
+  it('keeps the default ONNX fork warm and reuses it for the next file', async () => {
+    const child = Object.assign(new EventEmitter(), { send: jest.fn(), kill: jest.fn() });
+    jest.mocked(fork).mockReturnValueOnce(child as unknown as ReturnType<typeof fork>);
+    const session = createNodeWhisperSession();
+    for (let id = 1; id <= 2; id++) {
+      const result = session.run(new Float32Array(2), options);
+      child.emit('message', { id, type: 'ready' });
+      child.emit('message', { id, type: 'done' });
+      await expect(result).resolves.toBeDefined();
+      expect(child.kill).not.toHaveBeenCalled();
+    }
+    expect(fork).toHaveBeenCalledTimes(1);
+    expect(fork).toHaveBeenCalledWith(path.join(process.cwd(), 'service/whisperNode.process.ts'), { serialization: 'advanced' });
+    expect(child.send).toHaveBeenCalledTimes(2);
+    session.dispose();
+  });
+
 });

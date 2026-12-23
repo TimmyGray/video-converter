@@ -5,8 +5,8 @@ A browser-based video converter built with Next.js, Material UI, and FFmpeg WebA
 ## Features
 
 - 🎬 Convert between MP4, AVI, MOV, MKV, WEBM, and GIF formats
-- 🔒 100% client-side processing via FFmpeg WASM (local transcription runs in-browser via Whisper WASM)
-- ☁️ Optional: a Hugging Face token transcribes with hosted `whisper-large-v3` for higher accuracy and is the primary AI cleanup provider. An OpenRouter token enables cleanup only, using `qwen/qwen3.8-27b:free`; it is the sole cleanup provider when no Hugging Face token is set and the fallback when both are set. Audio is sent only to Hugging Face for hosted transcription; transcript text is sent to the selected cleanup provider. Without either token, processing stays fully on-device, and hosted transcription failures fall back locally.
+- 🔒 The browser UI converts video with FFmpeg WASM and can transcribe locally with Whisper. The folder watcher also offers a local GPU mode that ignores provider tokens.
+- ☁️ In the browser UI, a Hugging Face token enables online transcription with hosted `whisper-large-v3` for non-translation jobs. If hosted transcription fails, the local engine takes over. Only Hugging Face receives audio. For optional transcript cleanup, the app sends text to Hugging Face first, then to OpenRouter if configured and needed. With only an OpenRouter token, cleanup goes directly to OpenRouter, starting with `qwen/qwen3.8-27b:free`. Without either token, processing stays on-device.
 - 📱 Progressive Web App (PWA) with offline support
 - 🎨 Dark theme with amber/orange glow aesthetics (Material UI)
 - 📦 Drag-and-drop file upload
@@ -64,13 +64,13 @@ npm run watch:transcribe
 - Only one copy can run at a time. A second start prints the PID, start time and folders of the running one and exits with code 1. The lock is a loopback port (`INSTANCE_PORT`, default 47631) that the system releases when the process dies, so a crash never leaves it stuck. Set `INSTANCE_PORT` if another program uses that port.
 - Hotkeys: `space` pause/resume the file being processed, `c` cancel it, `p` pause watching (the running file finishes), `s` start watching, `q` or Ctrl+C quit.
 - Pausing a file freezes ffmpeg and the on-device engine at once (Linux and macOS; on Windows only the network steps pause) and holds the next hosted or cleanup request; a request already in flight finishes first. Time spent paused is not counted in the elapsed clock.
-- `HF_POLISH_MODELS` and `OPENROUTER_POLISH_MODELS` in `.env` replace the models used for the AI cleanup (comma separated, tried in order, `org/model[:provider]`). Leave them empty for the built-in lists; the dashboard's Engine line shows what is in use.
+- In `onnx` mode, `HF_POLISH_MODELS` and `OPENROUTER_POLISH_MODELS` in `.env` replace the models used for the AI cleanup (comma separated, tried in order, `org/model[:provider]`). Leave them empty for the built-in lists. The dashboard’s Engine line shows the active providers and model lists.
 
 ### Local Faster Whisper Large V3 on NVIDIA
 
 The folder watcher can run one local GPU job at a time on Linux. It uses CUDA device 0, CTranslate2 `int8_float16`, a single worker, up to two CPU inference threads and the bundled Silero voice activity detector. The watcher checks for at least 4608 MiB free via `nvidia-smi` before loading the model. The Python child exits after each file to release GPU memory. The browser and desktop transcription engines are unchanged.
 
-Run the following once from the repository root with Python 3.12, `uv` and an NVIDIA driver compatible with CUDA 12. This setup downloads the packages and [Systran model](https://huggingface.co/Systran/faster-whisper-large-v3) into a private, ignored directory.
+Run the following once from the repository root with Python 3.12, `uv` and an NVIDIA driver compatible with CUDA 12. This setup downloads the packages and [Systran model](https://huggingface.co/Systran/faster-whisper-large-v3) into an ignored directory. The command uses mode `0700` for a new directory. Check permissions separately if it already exists.
 
 ```bash
 mkdir -p -m 700 .local-whisper

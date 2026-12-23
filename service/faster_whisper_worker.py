@@ -1,14 +1,28 @@
 """One local Faster Whisper pass. stdin is a JSON header followed by float32 PCM."""
 
 from itertools import groupby
+import ctypes
 import json
 import os
 from pathlib import Path
 import re
 import site
+import signal
 import subprocess
 import sys
 import time
+
+
+def protect_against_parent_death(expected_parent):
+    if sys.platform != "linux":
+        return
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(1, signal.SIGKILL, 0, 0, 0) != 0:  # PR_SET_PDEATHSIG
+        errno = ctypes.get_errno()
+        raise OSError(errno, os.strerror(errno))
+    # The parent could have died before prctl installed the signal.
+    if os.getppid() != expected_parent:
+        raise RuntimeError("Faster Whisper parent process has exited")
 
 
 def load_cuda_libraries():
@@ -121,6 +135,7 @@ def transcribe(request, send):
 
 
 def main():
+    protect_against_parent_death(int(sys.argv[2]))
     load_cuda_libraries()
     request = json.loads(sys.stdin.buffer.readline())
 

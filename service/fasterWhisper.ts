@@ -7,7 +7,7 @@ import type { LocalEngine } from './config';
 
 /** One supervised Python child per pass. No HTTP listener, audio files or model downloads. */
 export function spawnFasterWhisper(config: Extract<LocalEngine, { kind: 'faster-whisper' }>) {
-  const child = spawn(config.python, ['-I', '-u', path.join(__dirname, 'faster_whisper_worker.py'), config.modelDir], {
+  const child = spawn(config.python, ['-I', '-u', path.join(__dirname, 'faster_whisper_worker.py'), config.modelDir, String(process.pid)], {
     stdio: ['pipe', 'pipe', 'ignore'],
     env: {
       PATH: process.env.PATH,
@@ -50,7 +50,7 @@ export function spawnFasterWhisper(config: Extract<LocalEngine, { kind: 'faster-
       sampleRate: SAMPLE_RATE,
       probeSamples: probes.reduce((sum, probe) => sum + probe.length, 0),
     };
-    // Binary, native-endian float32 views. Python consumes only one minute at a time.
+    // Binary, native-endian float32 views. Python reads up to 90 seconds of language detection probes, then one minute at a time for transcription.
     const bytes = (pcm: Float32Array) => Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength);
     child.stdin.write(JSON.stringify(metadata) + '\n');
     for (const probe of probes) child.stdin.write(bytes(probe));
