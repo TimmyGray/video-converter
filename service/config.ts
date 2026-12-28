@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DEFAULT_INSTANCE_PORT } from './singleInstance';
 
 export const MIN_VIDEO_BYTES = 5 * 1024 * 1024;
-export const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
 export const VIDEO_EXTENSIONS = ['.mp4', '.mkv', '.webm', '.mov', '.avi', '.m4v'];
 export const POLL_INTERVAL_MS = 5_000;
 export const STABLE_MS = 10_000;

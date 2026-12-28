@@ -49,6 +49,10 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+## Windows desktop: local Large V3
+
+In the Windows x64 desktop application, choose **Transcription** and use the separate **Local Large V3** panel. Select **Download or verify model** to download the pinned model (about 3.1 GB, plus a 1 GiB free-space reserve) into the app data directory, then choose a local audio or video file and select **Transcribe locally**. Optionally enter start and end times in seconds. Save the result as TXT, SRT or VTT. A compatible NVIDIA GPU and driver are required; the desktop package provides the runtime and CUDA libraries, so no separate Python or Node.js installation is needed. This mode does not use cloud provider tokens and does not fall back to a hosted service. The existing browser/desktop Whisper Small mode remains separate.
+
 ## Folder watcher (unattended transcription)
 
 A terminal service that transcribes new videos from a folder into `.txt` files, one at a time.
@@ -58,7 +62,7 @@ cp .env.example .env   # set WATCH_DIR and OUTPUT_DIR (absolute paths, both requ
 npm run watch:transcribe
 ```
 
-- Only videos larger than 5 MB and smaller than 1 GB are processed (`.mp4 .mkv .webm .mov .avi .m4v`, top level of the folder). A file is picked up once its size has stopped changing for 10 s.
+- Only videos larger than 5 MiB and smaller than 2 GiB are processed (`.mp4 .mkv .webm .mov .avi .m4v`, top level of the folder). A file is picked up once its size has stopped changing for 10 s.
 - Each file is processed once; the record lives in `OUTPUT_DIR/.videoforge-watch-state.json`. Failed and cancelled files are not retried; delete their entry (or re-save the file) to run them again.
 - The default `LOCAL_ENGINE=onnx` uses ONNX Whisper Small on CPU and downloads its weights on first use. In this mode `HF_TOKEN` enables hosted transcription with local fallback and transcript cleanup. `OPENROUTER_TOKEN` also enables remote cleanup, even without `HF_TOKEN`. Leave both blank for local Small with no cleanup.
 - Only one copy can run at a time. A second start prints the PID, start time and folders of the running one and exits with code 1. The lock is a loopback port (`INSTANCE_PORT`, default 47631) that the system releases when the process dies, so a crash never leaves it stuck. Set `INSTANCE_PORT` if another program uses that port.
@@ -68,7 +72,7 @@ npm run watch:transcribe
 
 ### Local Faster Whisper Large V3 on NVIDIA
 
-The folder watcher can run one local GPU job at a time on Linux. It uses CUDA device 0, CTranslate2 `int8_float16`, a single worker, up to two CPU inference threads and the bundled Silero voice activity detector. The watcher checks for at least 4608 MiB free via `nvidia-smi` before loading the model. The Python child exits after each file to release GPU memory. The browser and desktop transcription engines are unchanged.
+The folder watcher can run one local GPU job at a time on Linux. It uses CUDA device 0, CTranslate2 `int8_float16`, a single worker, up to two CPU inference threads and the bundled Silero voice activity detector. The watcher checks for at least 4608 MiB free via `nvidia-smi` before loading the model. The Python child exits after each file to release GPU memory. The browser engine and this separate Linux watcher are independent of the Windows desktop Large V3 mode.
 
 Run the following once from the repository root with Python 3.12, `uv` and an NVIDIA driver compatible with CUDA 12. This setup downloads the packages and [Systran model](https://huggingface.co/Systran/faster-whisper-large-v3) into an ignored directory. The command uses mode `0700` for a new directory. Check permissions separately if it already exists.
 

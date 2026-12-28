@@ -19,6 +19,14 @@ const mockStopConversion = jest.fn();
 const mockFinishStoppedTranscription = jest.fn();
 const mockVerifyHfToken = jest.fn();
 const mockVerifyOpenRouterToken = jest.fn();
+const mockIsTauri = jest.fn(() => false);
+const mockNativeInvoke = jest.fn();
+
+jest.mock('@tauri-apps/api/core', () => ({
+  isTauri: () => mockIsTauri(),
+  invoke: (...args: unknown[]) => mockNativeInvoke(...args),
+}));
+jest.mock('@tauri-apps/api/event', () => ({ listen: async () => () => undefined }));
 
 jest.mock('@/utils/providerTokenValidation', () => ({
   verifyHfToken: (...args: unknown[]) => mockVerifyHfToken(...args),
@@ -139,6 +147,8 @@ describe('ConverterCard', () => {
     window.localStorage.clear();
     mockVerifyHfToken.mockResolvedValue(undefined);
     mockVerifyOpenRouterToken.mockResolvedValue(undefined);
+    mockIsTauri.mockReturnValue(false);
+    mockNativeInvoke.mockResolvedValue(undefined);
   });
 
   it('renders mode controls and dispatches audio mode changes', () => {
@@ -173,6 +183,33 @@ describe('ConverterCard', () => {
     fireEvent.click(audioModeControl);
 
     expect(mockSelectConversionMode).not.toHaveBeenCalled();
+  });
+
+  it('shows only the native Stop during a Windows Large V3 operation', async () => {
+    const userAgent = jest.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows');
+    try {
+      mockIsTauri.mockReturnValue(true);
+      mockConverterState(createJob({ conversionMode: 'transcription', outputFormat: 'txt' }));
+      render(<ConverterCard />);
+      const download = await screen.findByRole('button', { name: 'Download or verify model' });
+      await waitFor(() => expect(download).toBeEnabled());
+      fireEvent.click(download);
+      await waitFor(() => expect(mockNativeInvoke).toHaveBeenCalledWith('large_v3_start', expect.objectContaining({ action: 'download' })));
+      expect(screen.queryByTestId('stop-transcription-button')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Stop', exact: true }));
+      expect(mockNativeInvoke).toHaveBeenCalledWith('large_v3_stop');
+      expect(mockStopConversion).not.toHaveBeenCalled();
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
+  it('keeps Stop and save progress for the existing transcription engine', () => {
+    mockConverterState(createJob({ conversionMode: 'transcription', outputFormat: 'txt', status: 'converting' }));
+    render(<ConverterCard />);
+    fireEvent.click(screen.getByTestId('stop-transcription-button'));
+    expect(mockStopConversion).toHaveBeenCalledTimes(1);
+    expect(mockNativeInvoke).not.toHaveBeenCalled();
   });
 
   it('shows MP3-only format options and hides crop controls in audio mode', () => {

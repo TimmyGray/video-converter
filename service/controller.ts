@@ -194,7 +194,7 @@ export function createController(deps: ControllerDeps) {
         const key = `${skipped.path}\0${skipped.size}`;
         if (reportedIgnored.has(key)) continue;
         reportedIgnored.add(key);
-        addLog('info', `Ignored ${basename(skipped.path)}: size is outside the 5 MB – 1 GB range`);
+        addLog('info', `Ignored ${basename(skipped.path)}: size is outside the 5 MB – 2 GB range`);
       }
       emit();
 
