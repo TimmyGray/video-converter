@@ -3,6 +3,8 @@
 use base64::{engine::general_purpose, Engine as _};
 use rfd::FileDialog;
 use std::fs;
+#[cfg(target_os = "windows")]
+mod windows_large_v3;
 
 #[tauri::command]
 fn save_file_with_dialog(file_name: String, data_base64: String) -> Result<bool, String> {
@@ -22,8 +24,12 @@ fn save_file_with_dialog(file_name: String, data_base64: String) -> Result<bool,
 }
 
 fn main() {
-  tauri::Builder::default()
-    .invoke_handler(tauri::generate_handler![save_file_with_dialog])
-    .run(tauri::generate_context!())
-    .expect("error while running tauri application");
+  let builder = tauri::Builder::default();
+  #[cfg(target_os = "windows")]
+  let builder = builder
+    .manage(windows_large_v3::LargeV3State::default())
+    .invoke_handler(tauri::generate_handler![save_file_with_dialog, windows_large_v3::large_v3_select_file, windows_large_v3::large_v3_start, windows_large_v3::large_v3_stop]);
+  #[cfg(not(target_os = "windows"))]
+  let builder = builder.invoke_handler(tauri::generate_handler![save_file_with_dialog]);
+  builder.run(tauri::generate_context!()).expect("error while running tauri application");
 }

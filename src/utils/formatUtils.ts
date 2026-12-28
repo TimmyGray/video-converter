@@ -58,11 +58,36 @@ export const FORMAT_INFO: Record<VideoFormat, FormatInfo> = {
     color: '#64DD17',
     description: 'Audio extraction format',
   },
+  txt: {
+    label: 'TXT',
+    extension: 'txt',
+    mimeType: 'text/plain',
+    color: '#4FC3F7',
+    description: 'Plain text transcript',
+  },
+  srt: {
+    label: 'SRT',
+    extension: 'srt',
+    mimeType: 'application/x-subrip',
+    color: '#4DD0E1',
+    description: 'SubRip subtitle file',
+  },
+  vtt: {
+    label: 'VTT',
+    extension: 'vtt',
+    mimeType: 'text/vtt',
+    color: '#4DB6AC',
+    description: 'WebVTT subtitle file',
+  },
 };
 
 export function getSupportedFormats(mode: ConversionMode = 'video'): VideoFormat[] {
   if (mode === 'audio-extraction') {
     return ['mp3'];
+  }
+
+  if (mode === 'transcription') {
+    return ['txt', 'srt', 'vtt'];
   }
 
   return ['mp4', 'avi', 'mov', 'mkv', 'webm', 'gif'];
@@ -77,6 +102,23 @@ export function isValidVideoFile(file: File): boolean {
     file.type.startsWith('video/') ||
     file.name.match(/\.(mp4|avi|mov|mkv|webm|gif|flv|wmv|m4v|3gp)$/i) !== null
   );
+}
+
+export function isValidAudioFile(file: File): boolean {
+  return (
+    file.type.startsWith('audio/') ||
+    file.name.match(/\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|weba|wma)$/i) !== null
+  );
+}
+
+/**
+ * Mode-aware source gate shared by the drop zone, the start-conversion guard, and the
+ * convert-button enablement so they never disagree. Transcription accepts audio in addition
+ * to video; every other mode stays video-only.
+ */
+export function isValidSourceFile(file: File, mode: ConversionMode = 'video'): boolean {
+  if (isValidVideoFile(file)) return true;
+  return mode === 'transcription' && isValidAudioFile(file);
 }
 
 export function getOutputFileName(
@@ -94,4 +136,17 @@ export function getOutputFileName(
   }
 
   return `${nameWithoutExt}.${FORMAT_INFO[format].extension}`;
+}
+
+/** Formats seconds as M:SS (or H:MM:SS from one hour), with tenths when `withTenths` is set. */
+export function formatClock(seconds: number, withTenths = false): string {
+  const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  const totalTenths = Math.round(safe * 10);
+  const whole = Math.floor(totalTenths / 10);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const secs = whole % 60;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const base = hours > 0 ? `${hours}:${pad(minutes)}:${pad(secs)}` : `${minutes}:${pad(secs)}`;
+  return withTenths ? `${base}.${totalTenths % 10}` : base;
 }

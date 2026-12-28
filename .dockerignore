@@ -7,6 +7,7 @@ out
 release
 
 # local and vcs
+.local-whisper
 .git
 .gitignore
 .vscode
