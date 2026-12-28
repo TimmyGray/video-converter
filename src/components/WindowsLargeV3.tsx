@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Alert, Box, Button, Checkbox, FormControlLabel, MenuItem, Select, TextField, Typography } from '@mui/material';
@@ -15,8 +15,13 @@ function isChunk(value: unknown): value is TranscriptChunk {
 }
 function errorMessage(error: unknown): string { return typeof error === 'string' ? error : 'The Large V3 operation failed.'; }
 
+// Tauri's runtime and platform are fixed for the lifetime of this WebView.
+const subscribeAvailability = () => () => undefined;
+const getClientAvailability = () => typeof window !== 'undefined' && isTauri() && /Windows/i.test(navigator.userAgent);
+const getServerAvailability = () => false;
+
 export default function WindowsLargeV3({ disabled, onActiveChange }: { disabled: boolean; onActiveChange: (active: boolean) => void }) {
-  const [available, setAvailable] = useState(false);
+  const available = useSyncExternalStore(subscribeAvailability, getClientAvailability, getServerAvailability);
   const [active, setActive] = useState(false);
   const [listening, setListening] = useState(false);
   const [selected, setSelected] = useState('');
@@ -32,7 +37,6 @@ export default function WindowsLargeV3({ disabled, onActiveChange }: { disabled:
   const wasCancelled = useRef(false);
   const operation = useRef<'download' | 'transcribe'>('download');
 
-  useEffect(() => { setAvailable(isTauri() && /Windows/i.test(navigator.userAgent)); }, []);
   useEffect(() => {
     if (!available) return;
     let dispose: (() => void) | undefined;
