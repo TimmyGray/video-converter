@@ -21,3 +21,7 @@ rfd = "0.15"
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+
+[target.'cfg(windows)'.dependencies]
+child-tree-windows = "=0.2.6"
+serde_json = "1"

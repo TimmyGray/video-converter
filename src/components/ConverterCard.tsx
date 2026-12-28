@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
+import WindowsLargeV3 from './WindowsLargeV3';
 import {
   Card,
   CardContent,
@@ -82,7 +83,10 @@ export default function ConverterCard() {
     reset,
   } = useFileConverter();
 
-  const isActive = job.status === 'loading' || job.status === 'converting';
+  const [largeActive, setLargeActive] = useState(false);
+  const onLargeActiveChange = useCallback((active: boolean) => setLargeActive(active), []);
+  const smallActive = job.status === 'loading' || job.status === 'converting';
+  const isActive = smallActive || largeActive;
   const isDone = job.status === 'done';
   const isAudioExtractionMode = job.conversionMode === 'audio-extraction';
   const isTranscriptionMode = job.conversionMode === 'transcription';
@@ -311,6 +315,8 @@ export default function ConverterCard() {
             />
           </Box>
 
+          {isTranscriptionMode && <WindowsLargeV3 disabled={smallActive} onActiveChange={onLargeActiveChange} />}
+
           <FormatSelector
             selectedFormat={job.outputFormat}
             onFormatChange={selectFormat}
@@ -523,7 +529,7 @@ export default function ConverterCard() {
               </Button>
             )}
 
-            {isTranscriptionMode && isActive && (
+            {isTranscriptionMode && smallActive && (
               <Button
                 variant="outlined"
                 color="warning"

@@ -49,6 +49,10 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+## Windows desktop: local Large V3
+
+In the Windows x64 desktop application, choose **Transcription** and use the separate **Local Large V3** panel. Select **Download or verify model** to download the pinned model (about 3.1 GB, plus a 1 GiB free-space reserve) into the app data directory, then choose a local audio or video file and select **Transcribe locally**. Optionally enter start and end times in seconds. Save the result as TXT, SRT or VTT. A compatible NVIDIA GPU and driver are required; the desktop package provides the runtime and CUDA libraries, so no separate Python or Node.js installation is needed. This mode does not use cloud provider tokens and does not fall back to a hosted service. The existing browser/desktop Whisper Small mode remains separate.
+
 ## Folder watcher (unattended transcription)
 
 A terminal service that transcribes new videos from a folder into `.txt` files, one at a time.
@@ -68,7 +72,7 @@ npm run watch:transcribe
 
 ### Local Faster Whisper Large V3 on NVIDIA
 
-The folder watcher can run one local GPU job at a time on Linux. It uses CUDA device 0, CTranslate2 `int8_float16`, a single worker, up to two CPU inference threads and the bundled Silero voice activity detector. The watcher checks for at least 4608 MiB free via `nvidia-smi` before loading the model. The Python child exits after each file to release GPU memory. The browser and desktop transcription engines are unchanged.
+The folder watcher can run one local GPU job at a time on Linux. It uses CUDA device 0, CTranslate2 `int8_float16`, a single worker, up to two CPU inference threads and the bundled Silero voice activity detector. The watcher checks for at least 4608 MiB free via `nvidia-smi` before loading the model. The Python child exits after each file to release GPU memory. The browser engine and this separate Linux watcher are independent of the Windows desktop Large V3 mode.
 
 Run the following once from the repository root with Python 3.12, `uv` and an NVIDIA driver compatible with CUDA 12. This setup downloads the packages and [Systran model](https://huggingface.co/Systran/faster-whisper-large-v3) into an ignored directory. The command uses mode `0700` for a new directory. Check permissions separately if it already exists.
 

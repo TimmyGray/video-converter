@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "binaries/large-v3/": "large-v3/"
+    }
+  }
+}
