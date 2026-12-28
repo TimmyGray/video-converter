@@ -23,11 +23,12 @@ const ledgerWith = (processed: FileIdentity[]): Ledger => ({
 });
 
 describe('isSizeInRange', () => {
-  it('requires strictly more than 5 MiB and strictly less than 1 GiB', () => {
+  it('requires strictly more than 5 MiB and strictly less than 2 GiB', () => {
     expect(isSizeInRange(5 * MIB)).toBe(false);
     expect(isSizeInRange(5 * MIB + 1)).toBe(true);
-    expect(isSizeInRange(GIB - 1)).toBe(true);
-    expect(isSizeInRange(GIB)).toBe(false);
+    expect(isSizeInRange(GIB)).toBe(true);
+    expect(isSizeInRange(2 * GIB - 1)).toBe(true);
+    expect(isSizeInRange(2 * GIB)).toBe(false);
   });
 });
 
@@ -78,7 +79,7 @@ describe('classifyScan', () => {
   it('skips processed files and reports out-of-range files as ignored', () => {
     const done = video('done.mp4', 6 * MIB, 1);
     const small = video('small.mp4', 3 * MIB, 2);
-    const huge = video('huge.mp4', GIB, 3);
+    const huge = video('huge.mp4', 2 * GIB, 3);
     const result = classifyScan([done, small, huge], ledgerWith([done]), settled(), 0);
     expect(result.next).toBeNull();
     expect(result.ignored).toEqual([small, huge]);

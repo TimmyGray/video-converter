@@ -58,7 +58,7 @@ cp .env.example .env   # set WATCH_DIR and OUTPUT_DIR (absolute paths, both requ
 npm run watch:transcribe
 ```
 
-- Only videos larger than 5 MB and smaller than 1 GB are processed (`.mp4 .mkv .webm .mov .avi .m4v`, top level of the folder). A file is picked up once its size has stopped changing for 10 s.
+- Only videos larger than 5 MiB and smaller than 2 GiB are processed (`.mp4 .mkv .webm .mov .avi .m4v`, top level of the folder). A file is picked up once its size has stopped changing for 10 s.
 - Each file is processed once; the record lives in `OUTPUT_DIR/.videoforge-watch-state.json`. Failed and cancelled files are not retried; delete their entry (or re-save the file) to run them again.
 - The default `LOCAL_ENGINE=onnx` uses ONNX Whisper Small on CPU and downloads its weights on first use. In this mode `HF_TOKEN` enables hosted transcription with local fallback and transcript cleanup. `OPENROUTER_TOKEN` also enables remote cleanup, even without `HF_TOKEN`. Leave both blank for local Small with no cleanup.
 - Only one copy can run at a time. A second start prints the PID, start time and folders of the running one and exits with code 1. The lock is a loopback port (`INSTANCE_PORT`, default 47631) that the system releases when the process dies, so a crash never leaves it stuck. Set `INSTANCE_PORT` if another program uses that port.
